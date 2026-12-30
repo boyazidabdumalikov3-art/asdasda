@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Мой учёт</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root{
+    --bg:var(--tg-theme-secondary-bg-color,#f1f2f4);
+    --card:var(--tg-theme-bg-color,#fff);
+    --text:var(--tg-theme-text-color,#111);
+    --hint:var(--tg-theme-hint-color,#80858c);
+    --accent:var(--tg-theme-button-color,#2481cc);
+    --on-accent:var(--tg-theme-button-text-color,#fff);
+    --red:#e04848; --green:#22a05a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,Roboto,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);padding:12px 12px 150px}
+  .tabs{display:flex;gap:6px;margin-bottom:12px}
+  .tabs button{flex:1;background:var(--card);color:var(--text)}
+  .tabs button.on{background:var(--accent);color:var(--on-accent)}
+  button{border:0;border-radius:10px;padding:10px 12px;font-size:15px;background:var(--accent);color:var(--on-accent);cursor:pointer}
+  button.ghost{background:transparent;color:var(--hint);padding:6px 8px}
+  button.sell{background:var(--green);color:#fff}
+  button.wide{width:100%;margin-bottom:12px}
+  .card{background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px}
+  .row{display:flex;align-items:center;gap:8px}
+  .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+  .sum{font-weight:600;white-space:nowrap}
+  .item{border-top:1px solid var(--bg);padding:8px 0 0;margin-top:8px}
+  small{color:var(--hint);font-size:12px}
+  h3{font-size:14px;color:var(--hint);margin:16px 4px 8px}
+  .empty{color:var(--hint);text-align:center;padding:24px 8px}
+  .totals{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--bg);padding:10px 16px calc(10px + env(safe-area-inset-bottom));font-size:15px}
+  .totals div{display:flex;justify-content:space-between;padding:2px 0}
+  .red{color:var(--red)} .green{color:var(--green)}
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;padding:24px 16px;z-index:5}
+  .overlay.show{display:flex}
+  .modal{background:var(--card);border-radius:16px;padding:16px;width:100%;max-width:420px}
+  .modal h2{font-size:17px;margin-bottom:12px}
+  .modal input{width:100%;font-size:16px;padding:11px;border-radius:10px;border:1px solid var(--hint);background:transparent;color:var(--text);margin-bottom:10px}
+  .modal .row button{flex:1}
+  .modal .cancel{background:var(--bg);color:var(--text)}
+  #status{font-size:12px;color:var(--red);text-align:center;margin-bottom:8px}
+
+  /* ---------- Оформление и анимации ---------- */
+  body{-webkit-tap-highlight-color:transparent;overflow-x:hidden}
+  button{transition:transform .12s ease,filter .12s ease,color .25s ease;font-weight:500}
+  button:active{transform:scale(.94);filter:brightness(.92)}
+  .tabs{position:sticky;top:8px;z-index:3;gap:0;padding:4px;background:var(--card);border-radius:16px;box-shadow:0 4px 16px rgba(0,0,0,.08)}
+  .tabs button,.tabs button.on{position:relative;background:transparent}
+  .tabs button{color:var(--hint)}
+  .tabs button.on{color:var(--on-accent)}
+  .pill{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/3);border-radius:12px;background:var(--accent);transition:transform .35s cubic-bezier(.34,1.3,.64,1)}
+  .wide{border-radius:14px;padding:13px}
+  .card{border-radius:18px;padding:14px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+  .row > button:not(.ghost):not(.sell){width:36px;height:36px;padding:0;border-radius:50%;font-size:20px}
+  button.sell{border-radius:20px;padding:9px 16px}
+  .empty::before{content:'🗂';display:block;font-size:44px;margin-bottom:8px;animation:float 3s ease-in-out infinite}
+  .totals{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));border:0;border-radius:20px;padding:12px 16px;box-shadow:0 6px 24px rgba(0,0,0,.16)}
+  .totals b{font-variant-numeric:tabular-nums}
+  .totals div:last-child{border-top:1px solid var(--bg);margin-top:4px;padding-top:6px;font-size:17px}
+  .in-right > *{animation:right .38s cubic-bezier(.2,.8,.2,1) backwards}
+  .in-left > *{animation:left .38s cubic-bezier(.2,.8,.2,1) backwards}
+  main > :nth-child(2){animation-delay:.04s} main > :nth-child(3){animation-delay:.08s}
+  main > :nth-child(4){animation-delay:.12s} main > :nth-child(n+5){animation-delay:.16s}
+  .new{animation:pop .5s cubic-bezier(.34,1.56,.64,1)}
+  .overlay{display:flex;opacity:0;visibility:hidden;transition:opacity .22s,visibility .22s;backdrop-filter:blur(3px)}
+  .overlay.show{opacity:1;visibility:visible;transition:opacity .22s}
+  .modal{border-radius:22px;transform:translateY(-24px) scale(.94);transition:transform .3s cubic-bezier(.34,1.45,.64,1)}
+  .show .modal{transform:none}
+  .modal input:focus{outline:2px solid var(--accent);border-color:transparent}
+  .confetti{position:fixed;top:40%;left:50%;width:8px;height:12px;border-radius:2px;pointer-events:none;z-index:9}
+  @keyframes right{from{opacity:0;transform:translateX(40px)}}
+  @keyframes left{from{opacity:0;transform:translateX(-40px)}}
+  @keyframes pop{from{opacity:0;transform:scale(.8)}}
+  @keyframes float{50%{transform:translateY(-8px)}}
+  @media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+
+  /* ---------- Тёмная тема ---------- */
+  :root{--bg:#24243a;--card:rgba(255,255,255,.07);--text:#f3f2ff;--hint:#9d9bbd;--accent:#7c5cff;--on-accent:#fff;--red:#ff6b81;--green:#3ee6a0}
+  html{background:#0f0f1c}
+  body{min-height:100vh;background:transparent}
+  body::before,body::after{content:'';position:fixed;z-index:-1;width:90vmax;height:90vmax;border-radius:50%;opacity:.35;pointer-events:none;animation:drift 14s ease-in-out infinite alternate}
+  body::before{top:-45vmax;left:-35vmax;background:radial-gradient(closest-side,#7c5cff,transparent)}
+  body::after{bottom:-45vmax;right:-40vmax;background:radial-gradient(closest-side,#ff4fa3,transparent);animation-delay:-7s}
+  button{position:relative;overflow:hidden}
+  header{display:flex;align-items:center;justify-content:space-between;margin:2px 4px 12px}
+  header h1{font-size:26px;font-weight:800;background:linear-gradient(90deg,#a78bfa,#ff7ab8,#ffc371,#a78bfa);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 6s linear infinite}
+  #mute{width:40px;height:40px;padding:0;border-radius:50%;background:var(--card);font-size:18px}
+  .tabs{background:rgba(30,30,52,.85);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.08)}
+  .pill,.row > button:not(.ghost):not(.sell),.modal button[type=submit]{background:linear-gradient(135deg,#7c5cff,#ff4fa3)}
+  button.wide{background:linear-gradient(90deg,#7c5cff,#ff4fa3,#7c5cff);background-size:200% 100%;animation:shine 5s linear infinite;font-weight:700;box-shadow:0 6px 20px rgba(124,92,255,.35)}
+  button.sell{background:linear-gradient(135deg,#19c37d,#0ea5a0)}
+  .card{background:var(--card);border:1px solid rgba(255,255,255,.09);backdrop-filter:blur(12px);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+  .badge{width:38px;height:38px;flex:none;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:17px;background:linear-gradient(135deg,hsl(var(--h) 85% 65%),hsl(calc(var(--h) + 45) 85% 55%));color:#fff}
+  .item{border-color:rgba(255,255,255,.09)}
+  .totals{background:rgba(30,30,52,.9);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.1)}
+  .totals div:last-child{border-color:rgba(255,255,255,.1)}
+  .modal{background:#1d1d33;border:1px solid rgba(255,255,255,.1)}
+  .modal .cancel{background:#2d2d4a}
+  .ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.45);transform:scale(0);pointer-events:none;animation:ripple .55s ease-out forwards}
+  .bye{transition:opacity .25s,transform .25s;opacity:0;transform:translateX(60px) scale(.9)}
+  @keyframes ripple{to{transform:scale(2.5);opacity:0}}
+  @keyframes drift{to{transform:translate(12vmax,8vmax) scale(1.15)}}
+  @keyframes shine{to{background-position:-300% 0}}
+  button.wide{animation-name:flow}
+  @keyframes flow{to{background-position:-200% 0}}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
+</style>
+</head>
+<body>
+<header><h1>Мой учёт</h1><button id="mute" aria-label="Звук"></button></header>
+<div class="tabs">
+  <span class="pill" id="pill"></span>
+  <button data-tab="expense">Расходы</button>
+  <button data-tab="objects">Объекты</button>
+  <button data-tab="income">Доходы</button>
+</div>
+<div id="status"></div>
+<main id="view"><div class="empty">Загрузка…</div></main>
+
+<div class="totals">
+  <div><span>Расходы</span><b class="red" id="tExp">0</b></div>
+  <div><span>Доходы</span><b class="green" id="tInc">0</b></div>
+  <div><span>Итого (доходы − расходы)</span><b id="tBal">0</b></div>
+</div>
+
+<div class="overlay" id="overlay">
+  <form class="modal" id="form">
+    <h2 id="formTitle"></h2>
+    <div id="fields"></div>
+    <div class="row">
+      <button type="button" class="cancel" id="cancel">Отмена</button>
+      <button type="submit">Сохранить</button>
+    </div>
+  </form>
+</div>
+
+<script>
+const CURRENCY = 'сум';            // здесь можно поменять валюту
+const SALES_ID = 'sales';          // категория доходов для проданных объектов
+const KEY = 'uchet_data';
+const tg = window.Telegram && window.Telegram.WebApp;
+const cloud = tg && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9') ? tg.CloudStorage : null;
+if (tg) { tg.ready(); tg.expand(); }
+
+const fresh = () => ({
+  updated: 0,
+  cats: {
+    expense: [{id:'e1',name:'Материалы'},{id:'e2',name:'Транспорт'},{id:'e3',name:'Прочее'}],
+    income:  [{id:SALES_ID,name:'Продажа объектов'},{id:'i1',name:'Прочие доходы'}]
+  },
+  entries: [],   // {id, type, cat, amount, note, date, objectId}
+  objects: []    // {id, name, price, sold}
+});
+
+// локальная копия своя для каждого аккаунта Telegram
+const LOCAL = KEY + '_' + ((tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 'web');
+let data = fresh();
+let tab = 'expense';
+let loaded = false;
+
+// ---------- Хранение ----------
+// Telegram CloudStorage вмещает 4096 символов в один ключ, поэтому режем данные на части.
+const call = (method, ...args) => new Promise((ok, fail) =>
+  cloud[method](...args, (err, res) => err ? fail(err) : ok(res)));
+
+async function readCloud() {
+  const meta = await call('getItem', KEY);
+  if (!meta) return null;
+  const {slot, count} = JSON.parse(meta);
+  const keys = Array.from({length: count}, (_, i) => `${KEY}_${slot}_${i}`);
+  const parts = await call('getItems', keys);
+  return JSON.parse(keys.map(k => parts[k]).join(''));
+}
+
+async function writeCloud(snapshot) {
+  const old = await call('getItem', KEY);
+  const oldMeta = old ? JSON.parse(old) : null;
+  const slot = oldMeta && oldMeta.slot === 'a' ? 'b' : 'a';
+  const parts = snapshot.match(/[\s\S]{1,4000}/g);
+  for (let i = 0; i < parts.length; i++) await call('setItem', `${KEY}_${slot}_${i}`, parts[i]);
+  await call('setItem', KEY, JSON.stringify({slot, count: parts.length}));
+}
+
+function readLocal() {
+  try { return JSON.parse(localStorage.getItem(LOCAL)); } catch (e) { return null; }
+}
+
+async function load() {
+  let remote = null;
+  if (cloud) {
+    try { remote = await readCloud(); }
+    catch (e) { status('Не удалось загрузить данные из облака. Закройте и откройте приложение снова.'); return; }
+  }
+  const local = readLocal();
+  const newest = [remote, local].filter(Boolean).sort((a, b) => b.updated - a.updated)[0];
+  if (newest) data = newest;
+  loaded = true;
+  render();
+  $('view').className = 'in-right';
+}
+
+let queue = Promise.resolve();
+function save() {
+  data.updated = Date.now();
+  const snapshot = JSON.stringify(data);
+  try { localStorage.setItem(LOCAL, snapshot); } catch (e) {}
+  if (cloud) queue = queue
+    .then(() => writeCloud(snapshot))
+    .then(() => status(''))
+    .catch(() => status('Не сохранилось в облако. Проверьте интернет.'));
+  render();
+}
+
+// ---------- Помощники ----------
+const $ = id => document.getElementById(id);
+const status = text => $('status').textContent = text;
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const money = n => n.toLocaleString('ru-RU') + ' ' + CURRENCY;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hue = name => Array.from(name).reduce((h, ch) => (h * 31 + ch.codePointAt(0)) % 360, 7);
+const total = list => list.reduce((s, x) => s + x.amount, 0);
+const parseAmount = s => Number(String(s).replace(/\s/g, '').replace(',', '.'));
+
+function ask(message, yes) {
+  if (tg && tg.isVersionAtLeast && tg.isVersionAtLeast('6.2')) tg.showConfirm(message, ok => ok && yes());
+  else if (confirm(message)) yes();
+}
+
+// ---------- Эффекты ----------
+const TABS = ['expense', 'objects', 'income'];
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const buzz = type => { if (tg && tg.isVersionAtLeast && tg.isVersionAtLeast('6.1'))
+  type ? tg.HapticFeedback.notificationOccurred(type) : tg.HapticFeedback.selectionChanged(); };
+let freshId = null;      // только что добавленная карточка или запись
+
+// суммы внизу плавно «докручиваются» до нового значения
+function countTo(el, to) {
+  cancelAnimationFrame(el.frame);
+  const from = el.value || 0, start = performance.now();
+  const step = now => {
+    const p = calm ? 1 : Math.max(0, Math.min((now - start) / 600, 1));
+    el.value = Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3)));
+    if (p === 1) el.value = to;
+    el.textContent = money(el.value);
+    if (p < 1) el.frame = requestAnimationFrame(step);
+  };
+  step(start);
+}
+
+function confetti() {
+  if (calm) return;
+  const colors = ['#7c5cff', '#ff4fa3', '#ffc371', '#3ee6a0', '#4db8ff'];
+  for (let i = 0; i < 40; i++) {
+    const c = document.createElement('i');
+    c.className = 'confetti';
+    c.style.background = colors[i % colors.length];
+    document.body.append(c);
+    const x = (Math.random() - .5) * 340, y = -Math.random() * 260 - 40;
+    c.animate([
+      {transform: 'none', opacity: 1},
+      {transform: `translate(${x}px,${y}px) rotate(${Math.random() * 360}deg)`, opacity: 1, offset: .5},
+      {transform: `translate(${x * 1.2}px,${y + 320}px) rotate(${Math.random() * 720}deg)`, opacity: 0}
+    ], {duration: 1100 + Math.random() * 500, easing: 'ease-out'}).onfinish = () => c.remove();
+  }
+}
+
+// ---------- Звуки (создаются кодом, файлы не нужны) ----------
+let audio = null, muted = false;
+try { muted = localStorage.getItem('uchet_muted') === '1'; } catch (e) {}
+const SOUNDS = {            // [частота, задержка, длительность]
+  tap:    [[520, 0, .05]],
+  tab:    [[440, 0, .06], [660, .05, .08]],
+  open:   [[330, 0, .08], [495, .06, .1]],
+  add:    [[523, 0, .09], [659, .08, .09], [784, .16, .16]],
+  remove: [[392, 0, .1], [262, .09, .16]],
+  sale:   [[784, 0, .09], [988, .09, .09], [1175, .18, .09], [1568, .27, .35]],
+  error:  [[180, 0, .12], [150, .13, .18]]
+};
+function play(name) {
+  if (muted) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  audio = audio || new Ctx();
+  if (audio.state === 'suspended') audio.resume();
+  for (const [freq, delay, length] of SOUNDS[name]) {
+    const osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime + delay;
+    osc.type = name === 'error' ? 'square' : 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(.0001, t);
+    gain.gain.exponentialRampToValueAtTime(name === 'error' ? .06 : .18, t + .01);
+    gain.gain.exponentialRampToValueAtTime(.0001, t + length);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + length);
+  }
+}
+const muteBtn = document.getElementById('mute');
+const showMute = () => muteBtn.textContent = muted ? '🔇' : '🔊';
+showMute();
+muteBtn.addEventListener('click', () => {
+  muted = !muted;
+  try { localStorage.setItem('uchet_muted', muted ? '1' : '0'); } catch (e) {}
+  showMute(); play('tap');
+});
+
+// волна от пальца при нажатии на любую кнопку
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const box = b.getBoundingClientRect(), size = Math.max(box.width, box.height);
+  const wave = document.createElement('span');
+  wave.className = 'ripple';
+  wave.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX - box.left - size / 2}px;top:${e.clientY - box.top - size / 2}px`;
+  b.append(wave);
+  setTimeout(() => wave.remove(), 600);
+});
+
+// удаляемая запись сначала уезжает в сторону
+let target = null;
+function leave(done) {
+  play('remove');
+  if (target) target.classList.add('bye');
+  setTimeout(done, 250);
+}
+
+if (tg && tg.isVersionAtLeast && tg.isVersionAtLeast('6.1')) {
+  tg.setHeaderColor('#0f0f1c');
+  tg.setBackgroundColor('#0f0f1c');
+}
+
+// ---------- Окно ввода ----------
+let onSubmit = null;
+function openForm(title, fields, done) {
+  $('formTitle').textContent = title;
+  $('fields').innerHTML = fields.map(f => `<input name="${f.name}" placeholder="${f.label}"
+     value="${esc(f.value ?? '')}" ${f.num ? 'inputmode="decimal"' : ''} ${f.optional ? '' : 'required'}
+     autocomplete="off" maxlength="80">`).join('');
+  onSubmit = done;
+  play('open');
+  $('overlay').classList.add('show');
+  $('fields').querySelector('input').focus();
+}
+const closeForm = () => $('overlay').classList.remove('show');
+$('cancel').onclick = () => { play('tap'); closeForm(); };
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const v = Object.fromEntries(new FormData($('form')));
+  for (const k in v) v[k] = v[k].trim();
+  if ('name' in v && !v.name) return;
+  for (const k of ['amount', 'price']) {
+    if (k in v) {
+      v[k] = parseAmount(v[k]);
+      if (!(v[k] > 0)) { play('error'); $('form').elements[k].value = ''; $('form').elements[k].placeholder = 'Введите число больше нуля'; return; }
+    }
+  }
+  closeForm();
+  play('add');
+  onSubmit(v);
+};
+
+// ---------- Действия ----------
+const actions = {
+  addCat() {
+    const type = tab;
+    openForm('Новая категория', [{name:'name', label:'Название'}], v => {
+      freshId = uid(); data.cats[type].push({id: freshId, name: v.name}); save();
+    });
+  },
+  delCat(id) {
+    const type = tab;
+    const cat = data.cats[type].find(c => c.id === id);
+    ask(`Удалить категорию «${cat.name}» и все записи в ней?`, () => leave(() => {
+      data.entries.filter(e => e.cat === id).forEach(unsell);
+      data.entries = data.entries.filter(e => e.cat !== id);
+      data.cats[type] = data.cats[type].filter(c => c.id !== id);
+      save();
+    }));
+  },
+  addEntry(cat) {
+    const type = tab;
+    openForm(type === 'expense' ? 'Новый расход' : 'Новый доход',
+      [{name:'amount', label:'Сумма', num:true}, {name:'note', label:'Комментарий (необязательно)', optional:true}],
+      v => { freshId = uid(); data.entries.push({id: freshId, type, cat, amount: v.amount, note: v.note, date: Date.now()}); save(); });
+  },
+  delEntry(id) {
+    const entry = data.entries.find(e => e.id === id);
+    ask(entry.objectId ? 'Отменить продажу? Объект вернётся в «Не проданы».' : 'Удалить запись?', () => leave(() => {
+      unsell(entry);
+      data.entries = data.entries.filter(e => e.id !== id);
+      save();
+    }));
+  },
+  addObject() {
+    const next = data.objects.length + 1;
+    openForm('Новый объект', [
+      {name:'name', label:'Название', value:`Объект №${next}`},
+      {name:'price', label:'Цена', num:true}
+    ], v => { freshId = uid(); data.objects.push({id: freshId, name: v.name, price: v.price, sold: false}); save(); });
+  },
+  editObject(id) {
+    const o = data.objects.find(x => x.id === id);
+    openForm('Изменить объект', [{name:'name', label:'Название', value:o.name}, {name:'price', label:'Цена', num:true, value:o.price}],
+      v => { o.name = v.name; o.price = v.price; save(); });
+  },
+  delObject(id) {
+    ask('Удалить объект?', () => leave(() => { data.objects = data.objects.filter(o => o.id !== id); save(); }));
+  },
+  sell(id) {
+    const o = data.objects.find(x => x.id === id);
+    openForm(`Продать: ${o.name}`, [{name:'price', label:'За сколько продали', num:true, value:o.price}], v => {
+      // если категорию продаж удалили, создаём её заново
+      if (!data.cats.income.some(c => c.id === SALES_ID)) data.cats.income.unshift({id: SALES_ID, name:'Продажа объектов'});
+      o.price = v.price; o.sold = true;
+      data.entries.push({id: uid(), type:'income', cat: SALES_ID, amount: v.price, note: o.name, date: Date.now(), objectId: o.id});
+      save();
+      confetti(); buzz('success'); play('sale');
+    });
+  }
+};
+
+function unsell(entry) {
+  const o = entry.objectId && data.objects.find(x => x.id === entry.objectId);
+  if (o) o.sold = false;
+}
+
+// ---------- Экран ----------
+const btn = (act, id, label, cls = '') => `<button class="${cls}" data-act="${act}" data-id="${id}">${label}</button>`;
+
+function categoriesView(type) {
+  const cards = data.cats[type].map(c => {
+    const list = data.entries.filter(e => e.type === type && e.cat === c.id).sort((a, b) => b.date - a.date);
+    return `<div class="card${c.id === freshId ? ' new' : ''}">
+      <div class="row"><span class="badge" style="--h:${hue(c.name)}">${esc(Array.from(c.name)[0].toUpperCase())}</span><b class="grow">${esc(c.name)}</b><span class="sum">${money(total(list))}</span>
+        ${btn('addEntry', c.id, '+')}${btn('delCat', c.id, '✕', 'ghost')}</div>
+      ${list.map(e => `<div class="row item${e.id === freshId ? ' new' : ''}">
+        <div class="grow">${esc(e.note || 'Без комментария')}<br><small>${new Date(e.date).toLocaleDateString('ru-RU')}</small></div>
+        <span class="sum">${money(e.amount)}</span>${btn('delEntry', e.id, '✕', 'ghost')}</div>`).join('')}
+    </div>`;
+  }).join('');
+  return btn('addCat', '', '+ Новая категория', 'wide') + (cards || '<div class="empty">Добавьте первую категорию</div>');
+}
+
+function objectsView() {
+  const card = o => `<div class="card${o.id === freshId ? ' new' : ''}"><div class="row">
+      <div class="grow"><b>${esc(o.name)}</b><br><small>${money(o.price)}${o.sold ? ' · продан' : ''}</small></div>
+      ${o.sold ? '' : btn('sell', o.id, 'Продать', 'sell') + btn('editObject', o.id, '✎', 'ghost')}
+      ${btn('delObject', o.id, '✕', 'ghost')}</div></div>`;
+  const open = data.objects.filter(o => !o.sold), sold = data.objects.filter(o => o.sold);
+  return btn('addObject', '', '+ Новый объект', 'wide')
+    + (open.length ? '<h3>Не проданы</h3>' + open.map(card).join('') : '')
+    + (sold.length ? '<h3>Проданы</h3>' + sold.map(card).join('') : '')
+    + (data.objects.length ? '' : '<div class="empty">Объектов пока нет</div>');
+}
+
+function render() {
+  if (!loaded) return;
+  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  $('view').className = '';
+  $('view').innerHTML = tab === 'objects' ? objectsView() : categoriesView(tab);
+  freshId = null;
+  $('pill').style.transform = `translateX(${TABS.indexOf(tab) * 100}%)`;
+  const exp = total(data.entries.filter(e => e.type === 'expense'));
+  const inc = total(data.entries.filter(e => e.type === 'income'));
+  countTo($('tExp'), exp);
+  countTo($('tInc'), inc);
+  countTo($('tBal'), inc - exp);
+  $('tBal').className = inc - exp < 0 ? 'red' : 'green';
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b || !loaded) return;
+  if (b.dataset.tab) {
+    if (b.dataset.tab === tab) return;
+    const dir = TABS.indexOf(b.dataset.tab) > TABS.indexOf(tab) ? 'in-right' : 'in-left';
+    tab = b.dataset.tab; render(); buzz(); play('tab');
+    $('view').className = dir;
+    scrollTo(0, 0);
+  }
+  else if (b.dataset.act) {
+    target = b.closest('.item') || b.closest('.card');
+    buzz();
+    actions[b.dataset.act](b.dataset.id);
+  }
+});
+
+load();
+</script>
+</body>
+</html>
